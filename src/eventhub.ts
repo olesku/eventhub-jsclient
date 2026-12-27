@@ -21,7 +21,7 @@ THE SOFTWARE.
 import mitt, { Emitter, Handler } from 'mitt';
 import type { WebSocketInit } from 'undici-types';
 
-declare type RPCCallback = (err: string, message: any) => void;
+declare type RPCCallback = (err: unknown, message: any) => void;
 declare type SubscriptionCallback = (message: any) => void;
 
 const enum RPCMethods {
@@ -92,19 +92,20 @@ interface SubscribeResult {
 }
 
 interface EventlogResult {
-  action: 'Eventlog';
+  action: 'eventlog';
   status: string;
   topic: string;
-  result: Array<MessageResult>;
+  items: Array<MessageResult>;
 }
 
 declare interface IEventhub {}
 
+// Keyed by plain strings so that `on('connect', ...)` type-checks for consumers.
 type MittEvents = {
-  [LifecycleEvents.CONNECT]: void;
-  [LifecycleEvents.OFFLINE]: Event | CloseEvent;
-  [LifecycleEvents.RECONNECT]: void;
-  [LifecycleEvents.DISCONNECT]: void;
+  connect: void;
+  offline: Event | CloseEvent;
+  reconnect: void;
+  disconnect: void;
 };
 
 export class Eventhub implements IEventhub {
@@ -230,6 +231,14 @@ export class Eventhub implements IEventhub {
 
     this._emitter.emit(LifecycleEvents.RECONNECT);
 
+    // Responses to requests sent on the lost connection will never arrive.
+    this._rejectPendingRequests(
+      new Error(
+        'Connection to Eventhub was lost before a response was received.',
+      ),
+    );
+    this._rpcResponseCounter = 0;
+
     const { reconnectInterval } = this._opts;
 
     if (
@@ -244,14 +253,14 @@ export class Eventhub implements IEventhub {
     this.connect()
       .then((_res) => {
         const oldSubscriptions = this._subscriptionCallbackList.slice();
-        this._rpcResponseCounter = 0;
-        this._rpcCallbackList = new Map();
         this._subscriptionCallbackList = [];
 
         for (const sub of oldSubscriptions) {
+          // If the connection drops again before the server answers, the
+          // subscription is still in the list and is retried on next reconnect.
           this.subscribe(sub.topic, sub.callback, {
             sinceEventId: sub.lastRecvMessageId,
-          });
+          }).catch(() => {});
         }
       })
       .catch((_err) => {
@@ -288,6 +297,8 @@ export class Eventhub implements IEventhub {
             }
           }
         },
+        // A failed ping stays in the list and is counted by the timeout check.
+        () => {},
       );
     }, pingInterval);
 
@@ -312,6 +323,19 @@ export class Eventhub implements IEventhub {
       clearInterval(this._pingTimeOutTimer);
 
       this._sentPingsList = [];
+    }
+  }
+
+  /**
+   * Reject all requests that are still waiting for a response.
+   * @param reason Error to reject them with.
+   */
+  private _rejectPendingRequests(reason: Error): void {
+    const pending = this._rpcCallbackList;
+    this._rpcCallbackList = new Map();
+
+    for (const callback of pending.values()) {
+      callback(reason, null);
     }
   }
 
@@ -468,7 +492,7 @@ export class Eventhub implements IEventhub {
         (cb) => !topicList.includes(cb.topic),
       );
 
-      this._sendRPCRequest(RPCMethods.UNSUBSCRIBE, topicList);
+      this._sendRPCRequest(RPCMethods.UNSUBSCRIBE, topicList).catch(() => {});
     }
   }
 
@@ -477,7 +501,7 @@ export class Eventhub implements IEventhub {
    */
   public unsubscribeAll(): void {
     this._subscriptionCallbackList = [];
-    this._sendRPCRequest(RPCMethods.UNSUBSCRIBE_ALL, []);
+    this._sendRPCRequest(RPCMethods.UNSUBSCRIBE_ALL, []).catch(() => {});
   }
 
   /**
@@ -615,7 +639,9 @@ export class Eventhub implements IEventhub {
     this._socket.onerror = null;
 
     this._rpcResponseCounter = 0;
-    this._rpcCallbackList = new Map();
+    this._rejectPendingRequests(
+      new Error('Disconnected from Eventhub before a response was received.'),
+    );
     this._subscriptionCallbackList = [];
 
     this._resetPingMonitor();

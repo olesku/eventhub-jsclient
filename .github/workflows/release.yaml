@@ -1,0 +1,128 @@
+name: Release
+
+# Triggered by a semver tag (e.g. v2.5.1). Validates the tag against the version
+# in package.json, runs the test suite, then publishes the package to npm.
+# Stable tags are published under the 'latest' dist-tag, pre-release tags
+# (e.g. v3.0.0-rc.1) under 'next'.
+#
+# Publishing uses npm trusted publishing (OIDC), so no npm token is stored in
+# the repository. The package must have this repository and workflow file
+# (release.yaml) registered as a trusted publisher on npmjs.com.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+# Least privilege by default; the publish job opts into id-token:write explicitly.
+permissions:
+  contents: read
+
+concurrency:
+  # Do not cancel in-progress releases. Group per-tag so re-runs of the same tag
+  # still serialise.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Validate tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      dist_tag: ${{ steps.v.outputs.dist_tag }}
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate release tag
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Canonical SemVer (no leading zeros, valid pre-release), prefixed with
+          # 'v', and no build metadata.
+          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          prerelease='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*'
+          if ! printf '%s' "$TAG" | grep -Eq "^v${semver}(-${prerelease})?$"; then
+            echo "::error::Tag '$TAG' is not a valid release version (expected vMAJOR.MINOR.PATCH[-prerelease], no build metadata)."
+            exit 1
+          fi
+
+          # npm publishes the version from package.json, not the tag, so the two
+          # must agree.
+          version="${TAG#v}"
+          pkg_version="$(jq -r .version package.json)"
+          if [ "$version" != "$pkg_version" ]; then
+            echo "::error::Tag '$TAG' does not match package.json version '$pkg_version'."
+            exit 1
+          fi
+
+          if printf '%s' "$TAG" | grep -Eq "^v${semver}$"; then
+            dist_tag=latest
+          else
+            dist_tag=next
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+          echo "Tag '$TAG' validated (dist-tag=$dist_tag)."
+
+  test:
+    needs: setup
+    permissions:
+      contents: read
+    uses: ./.github/workflows/main.yml
+
+  publish:
+    name: Publish to npm
+    needs: [setup, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Required for npm trusted publishing (OIDC) and provenance.
+      id-token: write
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Trusted publishing requires npm >= 11.5.1, which ships with Node.js 24.
+      - name: Use Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install deps
+        run: npm ci
+
+      # The prepublishOnly script runs the tests and builds dist/ before packing.
+      - name: Publish
+        env:
+          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          echo "npm $(npm --version)"
+          npm publish --access public --tag "$DIST_TAG"
+
+      - name: Write job summary
+        env:
+          VERSION: ${{ needs.setup.outputs.version }}
+          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          name="$(jq -r .name package.json)"
+          {
+            echo "## npm package published"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Package | \`${name}@${VERSION}\` |"
+            echo "| Dist-tag | \`${DIST_TAG}\` |"
+            echo "| URL | https://www.npmjs.com/package/${name}/v/${VERSION} |"
+            echo
+            echo '```sh'
+            echo "npm i ${name}@${VERSION}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
