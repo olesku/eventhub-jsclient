@@ -1,4 +1,5 @@
-requirejs(["../dist/eventhub.umd"], function(Eventhub) {
+// The UMD bundle exposes a namespace object, so destructure the class from it.
+requirejs(["../dist/eventhub.umd"], function({ Eventhub }) {
   console.log("Eventhub loaded");
   let eventhub = new Eventhub("ws://127.0.0.1:8080", "myJWTToken");
 
@@ -11,8 +12,14 @@ requirejs(["../dist/eventhub.umd"], function(Eventhub) {
       console.log("Failed to subscribe to channel.<br>");
     });
 
-    eventhub.publish("test/myTopic1", "This is a test message!");
-    eventhub.publish("test/myTopic2", "This is another test message :)");
+    // A request is rejected if the server answers with an error, or if the
+    // connection is lost before the answer arrives, so always handle the failure.
+    eventhub.publish("test/myTopic1", "This is a test message!").catch(err=>{
+      console.log("Failed to publish:", err);
+    });
+    eventhub.publish("test/myTopic2", "This is another test message :)").catch(err=>{
+      console.log("Failed to publish:", err);
+    });
 
     eventhub.listSubscriptions().then(foo=>{
       document.write("<br>List of currenly subscribed topics:<ul>");
@@ -22,6 +29,8 @@ requirejs(["../dist/eventhub.umd"], function(Eventhub) {
       });
 
       document.write("</ul>");
+    }).catch(err=>{
+      console.log("Failed to list subscriptions:", err);
     });
   }).catch(res=>{
     console.log("Failed to connect:", res);

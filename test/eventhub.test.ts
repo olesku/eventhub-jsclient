@@ -66,6 +66,10 @@ afterEach((done) => {
   closeServer(testServer, done);
 });
 
+// The mock server never answers RPC requests, so they are rejected when the
+// connection is closed at the end of a test.
+const ignoreUnanswered = () => {};
+
 // Wait for a websocket response.
 function waitForOutputMessage(): Promise<any> {
   return new Promise<any>((resolve, reject) => {
@@ -93,11 +97,11 @@ test('That we can connect', async () => {
 test('Test that subscribe() sends correct RPC request to server', async () => {
   expect.assertions(1);
 
-  expect(
-    eventhub.subscribe('testTopic', function (msg) {
+  eventhub
+    .subscribe('testTopic', function (msg) {
       subscribeCallbackResolve(true);
     })
-  ).resolves.toBeCalled();
+    .catch(ignoreUnanswered);
 
   const resp = await waitForOutputMessage();
 
@@ -159,9 +163,11 @@ test('Test that disconnect() resolves despite connection being closed', async ()
 test('Test that isSubscribe is true for subscribed topic', () => {
   expect.assertions(1);
 
-  eventhub.subscribe('testTopic', function (msg) {
-    subscribeCallbackResolve(true);
-  });
+  eventhub
+    .subscribe('testTopic', function (msg) {
+      subscribeCallbackResolve(true);
+    })
+    .catch(ignoreUnanswered);
 
   expect(eventhub.isSubscribed('testTopic')).toEqual(true);
 });
@@ -169,9 +175,11 @@ test('Test that isSubscribe is true for subscribed topic', () => {
 test('Expect subscribe callback to be called when we recieve a message', async () => {
   expect.assertions(1);
 
-  eventhub.subscribe('testTopic', function (msg) {
-    subscribeCallbackResolve(true);
-  });
+  eventhub
+    .subscribe('testTopic', function (msg) {
+      subscribeCallbackResolve(true);
+    })
+    .catch(ignoreUnanswered);
 
   wsClient.send(
     '{"id":1,"jsonrpc":"2.0","result":{"id":"1573183666822-0","message":"Test message","topic":"testTopic"}}'
@@ -185,7 +193,7 @@ test('Expect subscribe callback to be called when we recieve a message', async (
 test('Test that publish() sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.publish('testTopic', 'Test message');
+  eventhub.publish('testTopic', 'Test message').catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -202,9 +210,11 @@ test('Test that publish() sends correct RPC request', async () => {
 test('Test that unsubscribe() sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.subscribe('testTopic', function (msg) {
-    subscribeCallbackResolve(true);
-  });
+  eventhub
+    .subscribe('testTopic', function (msg) {
+      subscribeCallbackResolve(true);
+    })
+    .catch(ignoreUnanswered);
 
   await waitForOutputMessage();
 
@@ -223,9 +233,11 @@ test('Test that unsubscribe() sends correct RPC request', async () => {
 test('Test that isSubscribe is false after unsubscribe', async () => {
   expect.assertions(1);
 
-  eventhub.subscribe('testTopic', function (msg) {
-    subscribeCallbackResolve(true);
-  });
+  eventhub
+    .subscribe('testTopic', function (msg) {
+      subscribeCallbackResolve(true);
+    })
+    .catch(ignoreUnanswered);
 
   await waitForOutputMessage();
 
@@ -239,9 +251,11 @@ test('Test that isSubscribe is false after unsubscribe', async () => {
 test('Test that unsubscribeAll() sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.subscribe('testTopic', function (msg) {
-    subscribeCallbackResolve(true);
-  });
+  eventhub
+    .subscribe('testTopic', function (msg) {
+      subscribeCallbackResolve(true);
+    })
+    .catch(ignoreUnanswered);
 
   await waitForOutputMessage();
 
@@ -258,10 +272,10 @@ test('Test that unsubscribeAll() sends correct RPC request', async () => {
 });
 
 test('Test that unsubscribeAll unsubscribes all subscribed topics', () => {
-  eventhub.subscribe('testTopic1', () => {});
-  eventhub.subscribe('testTopic2', () => {});
-  eventhub.subscribe('testTopic3', () => {});
-  eventhub.subscribe('testTopic4', () => {});
+  eventhub.subscribe('testTopic1', () => {}).catch(ignoreUnanswered);
+  eventhub.subscribe('testTopic2', () => {}).catch(ignoreUnanswered);
+  eventhub.subscribe('testTopic3', () => {}).catch(ignoreUnanswered);
+  eventhub.subscribe('testTopic4', () => {}).catch(ignoreUnanswered);
 
   eventhub.unsubscribeAll();
 
@@ -282,7 +296,7 @@ test('Test that reconnect event is emitted', async () => {
 test('Test that get() sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.get('foo');
+  eventhub.get('foo').catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -298,7 +312,7 @@ test('Test that get() sends correct RPC request', async () => {
 test('Test that set() without ttl sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.set('foo', 'bar');
+  eventhub.set('foo', 'bar').catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -315,7 +329,7 @@ test('Test that set() without ttl sends correct RPC request', async () => {
 test('Test that set() with ttl sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.set('foo', 'bar', 60);
+  eventhub.set('foo', 'bar', 60).catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -333,7 +347,7 @@ test('Test that set() with ttl sends correct RPC request', async () => {
 test('Test that del() sends correct RPC request', async () => {
   expect.assertions(1);
 
-  eventhub.del('foo');
+  eventhub.del('foo').catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -349,7 +363,7 @@ test('Test that del() sends correct RPC request', async () => {
 test('Test that getEventlog() sends correct RPC request', async () => {
   expect.assertions(2);
 
-  eventhub.getEventlog('topic1', { since: 1661085300 });
+  eventhub.getEventlog('topic1', { since: 1661085300 }).catch(ignoreUnanswered);
   const resp = await waitForOutputMessage();
 
   expect(resp).toEqual({
@@ -362,7 +376,7 @@ test('Test that getEventlog() sends correct RPC request', async () => {
     },
   });
 
-  eventhub.getEventlog('topic1', { sinceEventId: "1661085300-0" });
+  eventhub.getEventlog('topic1', { sinceEventId: "1661085300-0" }).catch(ignoreUnanswered);
   const resp2 = await waitForOutputMessage();
 
   expect(resp2).toEqual({
@@ -440,5 +454,58 @@ test('Test that connect() rejects when userAgent is set outside Node.js/Bun', as
     );
   } finally {
     Object.defineProperty(process, 'versions', { value: originalVersions, configurable: true });
+  }
+});
+test('Test that pending requests are rejected when the connection is lost', async () => {
+  expect.assertions(2);
+
+  const sent = waitForOutputMessage();
+  const pending = eventhub.publish('testTopic', 'Test message');
+  const rejection = expect(pending).rejects.toThrow(
+    'Connection to Eventhub was lost before a response was received.'
+  );
+
+  await sent;
+  // Drop the connection without answering the request.
+  wsClient.terminate();
+
+  await rejection;
+  expect(emitEventSpy).toHaveBeenCalledWith('reconnect');
+});
+
+test('Test that pending requests are rejected on disconnect()', async () => {
+  expect.assertions(1);
+
+  const sent = waitForOutputMessage();
+  const pending = eventhub.get('foo');
+  const rejection = expect(pending).rejects.toThrow(
+    'Disconnected from Eventhub before a response was received.'
+  );
+
+  await sent;
+  // Let the mock server see the disconnect request and close the socket.
+  waitForOutputMessage();
+  await eventhub.disconnect();
+
+  await rejection;
+});
+
+test('Test that unsubscribe() and unsubscribeAll() do not cause unhandled rejections when the connection is lost', async () => {
+  const unhandled = jest.fn();
+  process.on('unhandledRejection', unhandled);
+
+  try {
+    eventhub.subscribe('testTopic1', () => {}).catch(ignoreUnanswered);
+    eventhub.subscribe('testTopic2', () => {}).catch(ignoreUnanswered);
+    eventhub.unsubscribe('testTopic1');
+    eventhub.unsubscribeAll();
+
+    wsClient.terminate();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(emitEventSpy).toHaveBeenCalledWith('reconnect');
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off('unhandledRejection', unhandled);
   }
 });

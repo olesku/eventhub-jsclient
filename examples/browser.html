@@ -5,7 +5,8 @@
   <body>
     <script type="text/javascript" src="../dist/eventhub.umd.js"></script>
     <script type="text/javascript">
-      let eventhub = new Eventhub("ws://127.0.0.1:8080", "myJWTToken");
+      // The UMD bundle exposes a namespace object, so the class is Eventhub.Eventhub.
+      let eventhub = new Eventhub.Eventhub("ws://127.0.0.1:8080", "myJWTToken");
 
       eventhub.connect().then(res=>{
         eventhub.subscribe("test/#", function (data) {
@@ -16,8 +17,14 @@
           console.log("Failed to subscribe to channel.<br>");
         });
 
-        eventhub.publish("test/myTopic1", "This is a test message!");
-        eventhub.publish("test/myTopic2", "This is another test message :)");
+        // A request is rejected if the server answers with an error, or if the
+        // connection is lost before the answer arrives, so always handle the failure.
+        eventhub.publish("test/myTopic1", "This is a test message!").catch(err=>{
+          console.log("Failed to publish:", err);
+        });
+        eventhub.publish("test/myTopic2", "This is another test message :)").catch(err=>{
+          console.log("Failed to publish:", err);
+        });
 
         eventhub.listSubscriptions().then(foo=>{
           document.write("<br>List of currenly subscribed topics:<ul>");
@@ -27,6 +34,8 @@
           });
 
           document.write("</ul>");
+        }).catch(err=>{
+          console.log("Failed to list subscriptions:", err);
         });
       }).catch(res=>{
         console.log("Failed to connect:", res);

@@ -1,4 +1,4 @@
-const Eventhub = require('eventhub-jsclient');
+const { Eventhub } = require('eventhub-jsclient');
 
 /*
    NOTE: Replace myJWTToken with a valid token or start
@@ -18,8 +18,14 @@ evClient.connect().then(res=>{
     console.log("Failed to subscribe to channel.");
   });
 
-  evClient.publish("test/myTopic1", "This is a test message!");
-  evClient.publish("test/myTopic2", "This is another test message :)");
+  // A request is rejected if the server answers with an error, or if the
+  // connection is lost before the answer arrives, so always handle the failure.
+  evClient.publish("test/myTopic1", "This is a test message!").catch(err=>{
+    console.log("Failed to publish:", err);
+  });
+  evClient.publish("test/myTopic2", "This is another test message :)").catch(err=>{
+    console.log("Failed to publish:", err);
+  });
 
   evClient.listSubscriptions().then(foo=>{
     console.log("\nList of currenly subscribed topics:");
@@ -27,6 +33,8 @@ evClient.connect().then(res=>{
     foo.forEach(topicName => {
       console.log(topicName);
     });
+  }).catch(err=>{
+    console.log("Failed to list subscriptions:", err);
   });
 }).catch(res=>{
   console.log("Failed to connect:", res);
