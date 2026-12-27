@@ -35,6 +35,19 @@ jobs:
     steps:
       - name: Git checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so the tagged commit can be checked against master.
+          fetch-depth: 0
+
+      # Only code that has been merged to master (through a pull request with
+      # passing tests) may be released.
+      - name: Verify the tagged commit is on master
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Commit $GITHUB_SHA is not on master. Refusing to release it."
+            exit 1
+          fi
 
       - name: Validate release tag
         id: v

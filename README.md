@@ -16,7 +16,7 @@ $ npm i --save eventhub-jsclient
 Or, if you're old-school:
 
 ```bash
-$ wget -a scripts/eventhub-jsclient.js https://unpkg.com/eventhub-jsclient/dist/eventhub.umd.js
+$ wget -O scripts/eventhub-jsclient.js https://unpkg.com/eventhub-jsclient/dist/eventhub.umd.js
 ```
 
 Or as a module directly from Unpkg:
@@ -85,7 +85,7 @@ import Eventhub from 'eventhub-jsclient';
 const evClient = new Eventhub('ws://myeventhubserver.com', 'myAuthToken');
 
 await evClient.connect();
-evClient.subscribe('my/topic', (msg) => {
+await evClient.subscribe('my/topic', (msg) => {
   const { topic, id, message } = msg;
   console.log(`Topic: ${topic} Message ID: ${id} Message: ${message}`);
 
@@ -98,7 +98,7 @@ evClient.subscribe('my/topic', (msg) => {
 **Subscribe to a topic and get all historical (cached) events since a given point in time**
 
 ```js
-evClient.subscribe('my/topic', messageHandler, {
+await evClient.subscribe('my/topic', messageHandler, {
   since: 1572811274719, // Return all cached events since timestamp specified in milliseconds.
   limit: 100, // Limit the amount of returned historical events to 100.
 });
@@ -124,25 +124,25 @@ If `ttl` is omitted the server's `default_cache_ttl` is used. Set `ttl: 0` to sk
 **Unsubscribe from a topic**
 
 ```js
-eventhub.unsubscribe('my/topic');
+evClient.unsubscribe('my/topic');
 ```
 
 **Unsubscribe from all subscribed topics**
 
 ```js
-eventhub.unsubscribeAll();
+evClient.unsubscribeAll();
 ```
 
-**Close connection to client**
+**Close the connection to the server**
 
 ```js
-await eventhub.disconnect();
+await evClient.disconnect();
 ```
 
 **List all current subscribed topics**
 
 ```js
-const subscriptions = await eventhub.listSubscriptions();
+const subscriptions = await evClient.listSubscriptions();
 console.log('Subscriptions:', subscriptions);
 ```
 
@@ -151,7 +151,7 @@ console.log('Subscriptions:', subscriptions);
 ```js
 // In this example we request all cached events from my/topic from the past 10 seconds.
 // A negative 'since' number means Date.now() - abs(x).
-// You can also speciy 'since' as a literal unix timestamp in milliseconds.
+// You can also specify 'since' as a literal unix timestamp in milliseconds.
 // We also support to request all events since a given message id by
 // specifying 'sinceEventId': <id> instead of 'since'.
 const cache = await evClient.getEventlog('my/topic', { since: -10000 });
@@ -160,9 +160,43 @@ for (const item of cache.items) {
 }
 ```
 
+**Use the key/value store**
+
+```js
+// The optional third argument is a TTL in seconds.
+await evClient.set('my/key', 'my value', 3600);
+
+const { value } = await evClient.get('my/key');
+console.log('Value:', value);
+
+await evClient.del('my/key');
+```
+
+`get()` rejects if the key does not exist. Requires `enable_kvstore` on the server.
+
+## Error handling
+
+All methods that send a request to the server return a promise. It is rejected if the
+server answers with an error (for example when the token lacks access to the topic), if
+the client is not connected, or if the connection is lost before the answer arrives.
+Handle the rejection with `try`/`catch` or `.catch()`:
+
+```js
+try {
+  await evClient.publish('my/topic', 'This is a test message!');
+} catch (err) {
+  console.error('Publish failed:', err);
+}
+```
+
+A rejected `publish()` does not prove that the message was not delivered: the connection
+may have been lost after the server received it, but before the answer came back.
+
 ## Reconnection handling
 
-If the client loses connection with the server it will try to reconnect. When the connection is eventually restored all messages that has been lost during the disconnected period will be sent to the client before new ones.
+If the client loses connection with the server it will try to reconnect. When the connection is eventually restored all messages that has been lost during the disconnected period will be sent to the client before new ones, as long as they are still in the server's cache.
+
+Subscriptions are restored automatically after a reconnect. Requests that were waiting for an answer when the connection was lost are rejected, see [Error handling](#error-handling).
 
 Some of this behavior is configurable as the third parameter to the `Eventhub` constructor.
 
@@ -191,6 +225,9 @@ Library provides life-cycle events. You can subscribe for these events with the 
 
 ```javascript
 evClient.on('connect', callback);
+
+// Remove the handler again.
+evClient.off('connect', callback);
 ```
 
 #### Event `'connect'`
@@ -203,11 +240,11 @@ Emitted when a reconnect starts.
 
 #### Event `'disconnect'`
 
-Emitted after a connection is being close.
+Emitted after the connection has been closed with `disconnect()`.
 
 #### Event `'offline'`
 
-Emitted when the client goes offline.
+Emitted when the connection to the server is lost.
 
 
 ## Migrating from 2.x (3.0.0)

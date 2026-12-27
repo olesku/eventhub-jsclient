@@ -74,6 +74,8 @@ interface SubscribeOptions {
   topic: string;
   sinceEventId?: string;
   since?: number;
+  /** Limit the amount of returned cached events. */
+  limit?: number;
 }
 
 interface EventlogOptions extends SubscribeOptions {}
