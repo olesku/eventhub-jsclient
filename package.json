@@ -1,12 +1,27 @@
 {
   "name": "eventhub-jsclient",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Eventhub.js is a JavaScript client library for Eventhub. It enables you to easily subscribe and publish to any eventhub server from the browser or Node.js.",
   "source": "src/eventhub.ts",
   "main": "dist/eventhub.js",
   "types": "dist/eventhub.d.ts",
   "module": "dist/eventhub.mjs",
   "unpkg": "dist/eventhub.umd.js",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/eventhub.d.mts",
+        "default": "./dist/eventhub.mjs"
+      },
+      "require": {
+        "types": "./dist/eventhub.d.ts",
+        "default": "./dist/eventhub.js"
+      }
+    },
+    "./dist/*": "./dist/*",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -14,7 +29,8 @@
     "prepublishOnly": "npm run test && npm run build",
     "build-node": "microbundle --name Eventhub --target node --format cjs,es",
     "build-web": "microbundle --name Eventhub --target web --compress --format umd,modern --external none",
-    "build": "npm run build-node && npm run build-web",
+    "build-types": "node -e \"require('fs').copyFileSync('dist/eventhub.d.ts', 'dist/eventhub.d.mts')\"",
+    "build": "npm run build-node && npm run build-web && npm run build-types",
     "test": "jest --forceExit",
     "test-dev": "jest --watch --verbose false",
     "dev": "microbundle watch --name Eventhub"
